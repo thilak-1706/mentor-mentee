@@ -616,16 +616,15 @@ Returned to an authenticated student (`aarav.student@iecc.edu`) with identity ex
 
 ## Setup & Running Instructions
 
-### 1. Database Setup (MySQL 8.0)
-Open **MySQL Workbench** or run via Windows CLI (`mysql.exe`) to create the `mentor_mentee` database and load schema + sample data:
+### 1. Database Setup (MySQL 8.0 via MySQL Workbench)
+Use **MySQL Workbench** on Windows (since Windows PowerShell does not support `<` input redirection) to execute the SQL scripts in order:
 
-```powershell
-mysql -u <YOUR_MYSQL_USER> -p < database\schema.sql
-mysql -u <YOUR_MYSQL_USER> -p mentor_mentee < database\seed.sql
-```
+1. Open **MySQL Workbench** and connect to your local MySQL 8.0 server instance.
+2. **Step 1 — Create schema:** Choose **File → Open SQL Script...**, select [`database/schema.sql`](database/schema.sql), and click **Execute** (lightning bolt icon) to create the `mentor_mentee` database and all 22 tables.
+3. **Step 2 — Load sample data:** Choose **File → Open SQL Script...**, select [`database/seed.sql`](database/seed.sql), and click **Execute** to insert 1 Admin, 2 Mentors, 7 Students, active mappings, and sample records across all 18 student dossier sections (Student `4` Aarav Patel is populated across all 18 sections).
+   > **Note:** Running [`database/seed.sql`](database/seed.sql) truncates and **resets all sample data** back to the initial seeded state.
 
-1. [`database/schema.sql`](database/schema.sql) — creates the `mentor_mentee` database and all 22 tables.
-2. [`database/seed.sql`](database/seed.sql) — inserts 1 Admin, 2 Mentors, 7 Students, active mappings, and sample records across all 18 student dossier sections (Student `4` Aarav Patel is populated across all 18 sections).
+*(Optional Windows PowerShell alternative without `<` redirection: run `mysql -u <YOUR_MYSQL_USER> -p -e "SOURCE database/schema.sql"` followed by `mysql -u <YOUR_MYSQL_USER> -p mentor_mentee -e "SOURCE database/seed.sql"` from the repository root.)*
 
 ### 2. Backend Setup (Go + Gin)
 ```powershell
