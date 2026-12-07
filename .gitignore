@@ -1,0 +1,27 @@
+# Environment & secrets (NEVER commit these!)
+.env
+backend/.env
+frontend/.env
+*.local
+
+# Dependencies & build outputs
+node_modules/
+frontend/node_modules/
+frontend/build/
+frontend/dist/
+backend/*.exe
+backend/bin/
+backend/uploads/
+tmp/
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+.vscode/*
+!.vscode/extensions.json
+.idea/
+
+# Logs
+*.log
+npm-debug.log*
+
