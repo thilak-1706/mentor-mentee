@@ -5,7 +5,7 @@ import Loading from '../../components/Loading';
 const MentorInfoBox = ({ label, value }) => (
   <div className="p-3 bg-light rounded-3 border h-100">
     <div className="small text-muted fw-semibold mb-1">{label}</div>
-    <div className="fw-semibold text-dark">{value || '—'}</div>
+    <div className="fw-semibold text-dark text-break">{value || '—'}</div>
   </div>
 );
 
@@ -36,7 +36,7 @@ const StudentMentor = () => {
   return (
     <div className="row justify-content-center">
       <div className="col-lg-7">
-        <div className="erp-card p-4">
+        <div className="erp-card p-3 p-md-4">
           <div className="border-bottom pb-3 mb-4">
             <span className="badge text-bg-secondary mb-1">VIEW ONLY</span>
             <h4 className="fw-bold mb-0 text-dark">My Assigned Mentor</h4>
@@ -85,9 +85,12 @@ const StudentMentor = () => {
                   <MentorInfoBox label="Official Email" value={mentor.email} />
                 </div>
                 <div className="col-md-6">
-                  <MentorInfoBox label="Cabin / Office" value={mentor.cabin || '—'} />
+                  <MentorInfoBox label="Phone Number" value={mentor.phone || 'Not provided'} />
                 </div>
                 <div className="col-md-6">
+                  <MentorInfoBox label="Cabin / Office" value={mentor.cabin || '—'} />
+                </div>
+                <div className="col-12">
                   <MentorInfoBox label="Academic Year" value={mentor.academic_year || '—'} />
                 </div>
               </div>

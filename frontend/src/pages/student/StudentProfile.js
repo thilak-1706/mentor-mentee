@@ -3,9 +3,9 @@ import { extractErrorMessage, resolvePhotoUrl, studentAPI } from '../../services
 import Loading from '../../components/Loading';
 
 const ReadOnlyField = ({ label, value }) => (
-  <div className="p-3 bg-light rounded-3 border">
+  <div className="p-3 bg-light rounded-3 border h-100">
     <div className="small text-muted fw-semibold mb-1">{label}</div>
-    <div className="fw-semibold text-dark">{value || '—'}</div>
+    <div className="fw-semibold text-dark text-break">{value || '—'}</div>
   </div>
 );
 
@@ -35,7 +35,7 @@ const StudentProfile = () => {
   if (!profile) return null;
 
   return (
-    <div className="erp-card p-4">
+    <div className="erp-card p-3 p-md-4">
       <div className="d-flex flex-column flex-sm-row justify-content-between align-items-start align-items-sm-center gap-3 border-bottom pb-3 mb-3">
         <div className="d-flex align-items-center gap-3">
           {profile.photo_url ? (

@@ -24,18 +24,18 @@ const Navbar = () => {
 
   return (
     <>
-      <header className="fixed-erp-navbar">
-        <div className="d-flex align-items-center min-w-0">
+      <header className="fixed-erp-navbar gap-2">
+        <div className="d-flex align-items-center min-w-0 flex-grow-1">
           {/* Desktop / Tablet: title aligns beside sidebar logo; Mobile: compact logo + title */}
-          <Link to={homePath} className="text-decoration-none d-none d-md-inline-flex">
+          <Link to={homePath} className="text-decoration-none d-none d-md-inline-flex min-w-0">
             <BitLogo textOnly />
           </Link>
-          <Link to={homePath} className="text-decoration-none d-inline-flex d-md-none">
+          <Link to={homePath} className="text-decoration-none d-inline-flex d-md-none min-w-0 w-100">
             <BitLogo compact />
           </Link>
         </div>
 
-        <div className="d-flex align-items-center">
+        <div className="d-flex align-items-center flex-shrink-0">
           <button
             type="button"
             className="navbar-user-chip"

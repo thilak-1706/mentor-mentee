@@ -16,7 +16,7 @@ const StudentHeader = ({ student }) => {
     <div className="erp-card dossier-header-card p-3 px-md-4 mb-3">
       <div className="row g-3 align-items-center">
         {/* Left: Back arrow + Avatar + Student Info */}
-        <div className="col-lg-7 d-flex align-items-center gap-3 min-w-0">
+        <div className="col-lg-7 d-flex align-items-center gap-2 gap-sm-3 min-w-0">
           <Link
             to="/mentor/mentees"
             className="dossier-back-btn"
@@ -33,12 +33,7 @@ const StudentHeader = ({ student }) => {
             <img
               src={resolvePhotoUrl(student.photo_url)}
               alt={student.name}
-              className="rounded-circle object-fit-cover flex-shrink-0"
-              style={{
-                width: 76,
-                height: 76,
-                border: '3px solid #e2dcf9',
-              }}
+              className="student-header-photo"
             />
           ) : (
             <div className="student-avatar" title="Student Photo Placeholder">
@@ -61,7 +56,7 @@ const StudentHeader = ({ student }) => {
                 </span>
               )}
             </div>
-            <div className="text-muted mt-1 d-flex flex-wrap gap-3" style={{ fontSize: '0.84rem' }}>
+            <div className="text-muted mt-1 d-flex flex-wrap gap-2 gap-sm-3 text-break" style={{ fontSize: '0.84rem' }}>
               <span>Email: {student.email}</span>
               {student.phone && <span>Phone: {student.phone}</span>}
               <span>

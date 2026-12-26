@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { adminAPI, extractErrorMessage } from '../services/api';
 import Loading from '../components/Loading';
+import SearchInput from '../components/SearchInput';
 
 const AdminDashboard = () => {
   const [data, setData] = useState(null);
@@ -30,11 +31,6 @@ const AdminDashboard = () => {
 
   const mentors = useMemo(() => data?.mentors || [], [data]);
   const flaggedStudents = useMemo(() => data?.flagged_students || [], [data]);
-
-  const maxMenteesPerMentor = useMemo(() => {
-    if (mentors.length === 0) return 1;
-    return Math.max(1, ...mentors.map((m) => m.mentee_count || 0));
-  }, [mentors]);
 
   const filteredMentors = useMemo(() => {
     const q = mentorSearch.trim().toLowerCase();
@@ -79,25 +75,31 @@ const AdminDashboard = () => {
   return (
     <div className="d-flex flex-column gap-4">
       {/* Header Banner */}
-      <div className="erp-card p-3 p-md-4">
-        <div className="d-flex flex-column flex-md-row justify-content-between align-items-start align-items-md-center gap-3">
-          <div>
-            <span
-              className="bit-pill mb-1"
-              style={{ backgroundColor: 'var(--bit-purple)', color: '#fff' }}
+      <div className="erp-card p-4 p-md-5 text-center">
+        <div className="d-flex flex-column align-items-center gap-2 mx-auto" style={{ maxWidth: 680 }}>
+          <span
+            className="bit-pill mb-1"
+            style={{ backgroundColor: 'var(--bit-purple)', color: '#fff' }}
+          >
+            Admin
+          </span>
+          <h3 className="fw-bold text-dark mb-1">Admin Oversight Dashboard</h3>
+          <p className="text-muted mb-2" style={{ fontSize: '1.02rem', lineHeight: 1.5 }}>
+            Monitor mentee distribution per mentor, open arrear follow-ups, and low-attendance alerts across departments.
+          </p>
+          <div className="d-flex flex-wrap justify-content-center gap-2 mt-1">
+            <Link
+              to="/admin/mappings"
+              className="btn btn-bit-purple d-inline-flex align-items-center fw-semibold text-nowrap"
+              style={{ borderRadius: '10px', padding: '0.52rem 1.2rem', fontSize: '0.95rem' }}
             >
-              Admin
-            </span>
-            <h4 className="fw-bold text-dark mb-1">Admin Oversight Dashboard</h4>
-            <p className="text-muted small mb-0">
-              Monitor mentee distribution per mentor, open arrear follow-ups, and low-attendance alerts across departments.
-            </p>
-          </div>
-          <div className="d-flex flex-wrap gap-2">
-            <Link to="/admin/mappings" className="btn btn-bit-purple btn-sm fw-semibold">
               Manage Mappings
             </Link>
-            <Link to="/mentor/mentees" className="btn btn-outline-bit-purple btn-sm fw-semibold">
+            <Link
+              to="/mentor/mentees"
+              className="btn-bit-view text-nowrap"
+              style={{ fontSize: '0.95rem', padding: '0.5rem 1.15rem' }}
+            >
               All Student Dossiers
             </Link>
           </div>
@@ -106,32 +108,32 @@ const AdminDashboard = () => {
 
       {/* Top KPI Cards */}
       <div className="row g-3">
-        <div className="col-6 col-xl-3">
-          <div className="erp-card p-3 h-100">
+        <div className="col-12 col-sm-6 col-xl-3">
+          <div className="erp-card p-3 p-md-4 h-100">
             <span
               className="bit-pill mb-2"
               style={{ backgroundColor: '#ede9fe', color: '#5b21b6' }}
             >
               MENTORS
             </span>
-            <div className="fs-3 fw-bold text-dark">{data.total_mentors}</div>
-            <div className="small text-muted">Active faculty mentors</div>
+            <div className="fs-2 fw-bold text-dark">{data.total_mentors}</div>
+            <div className="text-muted" style={{ fontSize: '0.96rem' }}>Active faculty mentors</div>
           </div>
         </div>
 
-        <div className="col-6 col-xl-3">
-          <div className="erp-card p-3 h-100">
+        <div className="col-12 col-sm-6 col-xl-3">
+          <div className="erp-card p-3 p-md-4 h-100">
             <span
               className="bit-pill mb-2"
               style={{ backgroundColor: '#dbeafe', color: '#1d4ed8' }}
             >
               MENTEES COVERAGE
             </span>
-            <div className="fs-3 fw-bold text-dark">
+            <div className="fs-2 fw-bold text-dark">
               {data.assigned_students}
-              <span className="fs-6 fw-normal text-muted"> / {data.total_students}</span>
+              <span className="fs-5 fw-normal text-muted"> / {data.total_students}</span>
             </div>
-            <div className="small text-muted">
+            <div className="text-muted" style={{ fontSize: '0.96rem' }}>
               {data.unassigned_students > 0 ? (
                 <span className="text-warning-emphasis fw-semibold">
                   {data.unassigned_students} unassigned student{data.unassigned_students > 1 ? 's' : ''}
@@ -143,29 +145,29 @@ const AdminDashboard = () => {
           </div>
         </div>
 
-        <div className="col-6 col-xl-3">
-          <div className="erp-card p-3 h-100">
+        <div className="col-12 col-sm-6 col-xl-3">
+          <div className="erp-card p-3 p-md-4 h-100">
             <span
               className="bit-pill mb-2"
               style={{ backgroundColor: '#fef3c7', color: '#92400e' }}
             >
               OPEN ARREARS
             </span>
-            <div className="fs-3 fw-bold text-warning">{data.open_arrears_count}</div>
-            <div className="small text-muted">Open &amp; in-progress arrear follow-ups</div>
+            <div className="fs-2 fw-bold text-warning">{data.open_arrears_count}</div>
+            <div className="text-muted" style={{ fontSize: '0.96rem' }}>Open &amp; in-progress arrear follow-ups</div>
           </div>
         </div>
 
-        <div className="col-6 col-xl-3">
-          <div className="erp-card p-3 h-100">
+        <div className="col-12 col-sm-6 col-xl-3">
+          <div className="erp-card p-3 p-md-4 h-100">
             <span
               className="bit-pill mb-2"
               style={{ backgroundColor: '#fee2e2', color: '#b91c1c' }}
             >
               LOW ATTENDANCE (&lt;75%)
             </span>
-            <div className="fs-3 fw-bold text-danger">{data.low_attendance_flags}</div>
-            <div className="small text-muted">Flagged student{data.low_attendance_flags === 1 ? '' : 's'}</div>
+            <div className="fs-2 fw-bold text-danger">{data.low_attendance_flags}</div>
+            <div className="text-muted" style={{ fontSize: '0.96rem' }}>Flagged student{data.low_attendance_flags === 1 ? '' : 's'}</div>
           </div>
         </div>
       </div>
@@ -174,15 +176,16 @@ const AdminDashboard = () => {
       <div className="erp-card p-3 p-md-4">
         <div className="d-flex flex-column flex-md-row justify-content-between align-items-stretch align-items-md-center gap-2 mb-3">
           <div>
-            <h5 className="fw-bold mb-0">
+            <h5 className="fw-bold mb-1" style={{ fontSize: '1.22rem' }}>
               Mentees per Mentor ({mentorSearch.trim() ? `${filteredMentors.length} of ${mentors.length}` : mentors.length})
             </h5>
-            <small className="text-muted">Mentor workload along with open arrears and low-attendance student counts</small>
+            <div className="text-muted" style={{ fontSize: '0.96rem' }}>
+              Mentor workload along with open arrears and low-attendance student counts
+            </div>
           </div>
-          <input
-            type="search"
-            className="form-control form-control-sm flex-grow-1 flex-md-grow-0"
-            style={{ minWidth: 210, maxWidth: 280 }}
+          <SearchInput
+            size="sm"
+            className="bit-search-responsive"
             placeholder="Search mentor, dept, email..."
             value={mentorSearch}
             onChange={(e) => setMentorSearch(e.target.value)}
@@ -190,7 +193,7 @@ const AdminDashboard = () => {
         </div>
 
         {filteredMentors.length === 0 ? (
-          <p className="text-muted small mb-0">
+          <p className="text-muted mb-0" style={{ fontSize: '0.96rem' }}>
             {mentors.length === 0 ? 'No active mentors found.' : `No mentors match "${mentorSearch.trim()}".`}
           </p>
         ) : (
@@ -200,61 +203,52 @@ const AdminDashboard = () => {
                 <tr>
                   <th>Mentor</th>
                   <th>Dept</th>
-                  <th style={{ minWidth: 190 }}>Mentees Assigned</th>
+                  <th className="text-center">Mentees Assigned</th>
                   <th className="text-center">Open Arrears</th>
                   <th className="text-center">Low-Attendance Flags</th>
                 </tr>
               </thead>
               <tbody>
-                {filteredMentors.map((m) => {
-                  const barPct = Math.round(((m.mentee_count || 0) / maxMenteesPerMentor) * 100);
-                  return (
-                    <tr key={m.user_id}>
-                      <td className="fw-semibold text-dark">{m.name}</td>
-                      <td>
-                        <span className="bit-pill bg-light text-dark border">{m.dept}</span>
-                      </td>
-                      <td>
-                        <div className="d-flex align-items-center gap-2">
-                          <span
-                            className="bit-pill"
-                            style={{ backgroundColor: 'var(--bit-purple)', color: '#fff', minWidth: 34, justifyContent: 'center' }}
-                          >
-                            {m.mentee_count}
-                          </span>
-                          <div className="progress flex-grow-1" style={{ height: 8, backgroundColor: '#ede9fe' }}>
-                            <div
-                              className="progress-bar"
-                              role="progressbar"
-                              style={{ width: `${barPct}%`, backgroundColor: 'var(--bit-purple)' }}
-                              aria-valuenow={m.mentee_count}
-                              aria-valuemin={0}
-                              aria-valuemax={maxMenteesPerMentor}
-                            />
-                          </div>
-                        </div>
-                      </td>
-                      <td className="text-center">
-                        <span
-                          className={`badge rounded-pill px-3 py-1 ${
-                            m.open_arrears_count > 0 ? 'text-bg-warning' : 'text-bg-light border text-muted'
-                          }`}
-                        >
-                          {m.open_arrears_count}
-                        </span>
-                      </td>
-                      <td className="text-center">
-                        <span
-                          className={`badge rounded-pill px-3 py-1 ${
-                            m.low_attendance_flags > 0 ? 'text-bg-danger' : 'text-bg-light border text-muted'
-                          }`}
-                        >
-                          {m.low_attendance_flags}
-                        </span>
-                      </td>
-                    </tr>
-                  );
-                })}
+                {filteredMentors.map((m) => (
+                  <tr key={m.user_id}>
+                    <td className="fw-semibold text-dark">{m.name}</td>
+                    <td>
+                      <span className="bit-pill bg-light text-dark border">{m.dept}</span>
+                    </td>
+                    <td className="text-center">
+                      <span
+                        className="bit-pill d-inline-flex align-items-center justify-content-center"
+                        style={{ backgroundColor: 'var(--bit-purple)', color: '#fff', minWidth: 38 }}
+                      >
+                        {m.mentee_count}
+                      </span>
+                    </td>
+                    <td className="text-center">
+                      <span
+                        className="bit-pill d-inline-flex align-items-center justify-content-center"
+                        style={
+                          m.open_arrears_count > 0
+                            ? { backgroundColor: '#fef3c7', color: '#92400e', minWidth: 38 }
+                            : { backgroundColor: '#f1f5f9', color: '#64748b', minWidth: 38 }
+                        }
+                      >
+                        {m.open_arrears_count}
+                      </span>
+                    </td>
+                    <td className="text-center">
+                      <span
+                        className="bit-pill d-inline-flex align-items-center justify-content-center"
+                        style={
+                          m.low_attendance_flags > 0
+                            ? { backgroundColor: '#fee2e2', color: '#b91c1c', minWidth: 38 }
+                            : { backgroundColor: '#f1f5f9', color: '#64748b', minWidth: 38 }
+                        }
+                      >
+                        {m.low_attendance_flags}
+                      </span>
+                    </td>
+                  </tr>
+                ))}
               </tbody>
             </table>
           </div>
@@ -265,21 +259,22 @@ const AdminDashboard = () => {
       <div className="erp-card p-3 p-md-4">
         <div className="border-bottom pb-3 mb-3">
           <div className="mb-3">
-            <h5 className="fw-bold mb-0">
+            <h5 className="fw-bold mb-1" style={{ fontSize: '1.22rem' }}>
               Risk Watchlist: Open Arrears &amp; Low Attendance ({filteredFlagged.length})
             </h5>
-            <small className="text-muted">
+            <div className="text-muted" style={{ fontSize: '0.96rem' }}>
               Students with latest attendance below 75% or active open/in-progress arrear follow-ups
-            </small>
+            </div>
           </div>
 
           <div className="d-flex flex-column flex-md-row justify-content-between align-items-stretch align-items-md-center gap-2">
-            <div className="d-flex flex-wrap align-items-center gap-2" role="group" aria-label="Filter watchlist">
+            <div className="d-flex flex-nowrap align-items-center gap-2 overflow-auto flex-shrink-0" role="group" aria-label="Filter watchlist">
               <button
                 type="button"
                 className={`btn btn-sm fw-semibold text-nowrap px-3 ${
-                  flagFilter === 'all' ? 'btn-bit-purple' : 'btn-outline-secondary'
+                  flagFilter === 'all' ? 'btn-bit-purple' : 'btn-light border text-dark'
                 }`}
+                style={{ borderRadius: '10px', height: 36 }}
                 onClick={() => setFlagFilter('all')}
               >
                 All ({flaggedStudents.length})
@@ -287,8 +282,9 @@ const AdminDashboard = () => {
               <button
                 type="button"
                 className={`btn btn-sm fw-semibold text-nowrap px-3 ${
-                  flagFilter === 'attendance' ? 'btn-danger' : 'btn-outline-secondary'
+                  flagFilter === 'attendance' ? 'btn-danger' : 'btn-light border text-dark'
                 }`}
+                style={{ borderRadius: '10px', height: 36 }}
                 onClick={() => setFlagFilter('attendance')}
               >
                 Low Att. ({data.low_attendance_flags})
@@ -296,18 +292,18 @@ const AdminDashboard = () => {
               <button
                 type="button"
                 className={`btn btn-sm fw-semibold text-nowrap px-3 ${
-                  flagFilter === 'arrears' ? 'btn-warning' : 'btn-outline-secondary'
+                  flagFilter === 'arrears' ? 'btn-warning text-dark' : 'btn-light border text-dark'
                 }`}
+                style={{ borderRadius: '10px', height: 36 }}
                 onClick={() => setFlagFilter('arrears')}
               >
                 Arrears ({arrearsStudentsCount})
               </button>
             </div>
 
-            <input
-              type="search"
-              className="form-control form-control-sm flex-grow-1 flex-md-grow-0"
-              style={{ minWidth: 220, maxWidth: 300 }}
+            <SearchInput
+              size="sm"
+              className="bit-search-responsive"
               placeholder="Search reg no, student, mentor..."
               value={flagSearch}
               onChange={(e) => setFlagSearch(e.target.value)}
@@ -316,7 +312,7 @@ const AdminDashboard = () => {
         </div>
 
         {filteredFlagged.length === 0 ? (
-          <div className="text-center py-4 bg-light rounded border text-muted small">
+          <div className="text-center py-4 bg-light rounded border text-muted">
             {flaggedStudents.length === 0
               ? 'No students currently flagged for low attendance or open arrears.'
               : 'No flagged students match the active filter.'}
@@ -343,10 +339,12 @@ const AdminDashboard = () => {
                       {s.register_no}
                     </td>
                     <td className="fw-semibold text-dark">{s.name}</td>
-                    <td>{s.dept}</td>
+                    <td>
+                      <span className="bit-pill bg-light text-dark border">{s.dept}</span>
+                    </td>
                     <td>
                       {s.mentor_name === 'Unassigned' ? (
-                        <span className="badge text-bg-secondary">Unassigned</span>
+                        <span className="bit-pill bg-light text-muted border">Unassigned</span>
                       ) : (
                         s.mentor_name
                       )}
@@ -362,17 +360,34 @@ const AdminDashboard = () => {
                     </td>
                     <td className="text-center">
                       <span
-                        className={`badge rounded-pill px-3 py-1 ${
-                          s.open_arrears_count > 0 ? 'text-bg-warning' : 'text-bg-light border text-muted'
-                        }`}
+                        className="bit-pill d-inline-flex align-items-center justify-content-center"
+                        style={
+                          s.open_arrears_count > 0
+                            ? { backgroundColor: '#fef3c7', color: '#92400e', minWidth: 34 }
+                            : { backgroundColor: '#f1f5f9', color: '#64748b', minWidth: 34 }
+                        }
                       >
                         {s.open_arrears_count}
                       </span>
                     </td>
                     <td>
-                      <div className="d-flex flex-wrap gap-1">
-                        {s.low_attendance && <span className="badge text-bg-danger">Attendance &lt;75%</span>}
-                        {s.open_arrears_count > 0 && <span className="badge text-bg-warning">Open Arrear</span>}
+                      <div className="d-flex flex-wrap gap-2">
+                        {s.low_attendance && (
+                          <span
+                            className="bit-pill"
+                            style={{ backgroundColor: '#fee2e2', color: '#b91c1c' }}
+                          >
+                            Attendance &lt;75%
+                          </span>
+                        )}
+                        {s.open_arrears_count > 0 && (
+                          <span
+                            className="bit-pill"
+                            style={{ backgroundColor: '#fef3c7', color: '#92400e' }}
+                          >
+                            Open Arrear
+                          </span>
+                        )}
                       </div>
                     </td>
                     <td className="text-end">

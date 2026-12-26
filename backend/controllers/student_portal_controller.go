@@ -562,8 +562,7 @@ func (spc *StudentPortalController) GetDevelopmentPlan(c *gin.Context) {
 	utils.JSONSuccess(c, http.StatusOK, "Development plan fetched", list)
 }
 
-// GetMyMentor returns only public, official mentor details for the logged-in student's active mentor.
-// Never exposes private mentor fields such as personal phone or internal notes.
+// GetMyMentor returns public, official mentor details for the logged-in student's active mentor.
 // GET /student/mentor
 func (spc *StudentPortalController) GetMyMentor(c *gin.Context) {
 	studentID, ok := spc.getAuthenticatedStudentID(c)
@@ -577,6 +576,7 @@ func (spc *StudentPortalController) GetMyMentor(c *gin.Context) {
 			u.name,
 			u.dept,
 			u.email,
+			COALESCE(NULLIF(mp.phone, ''), COALESCE(u.phone, '')),
 			COALESCE(mp.designation, 'Faculty Mentor'),
 			COALESCE(mp.cabin, ''),
 			m.academic_year
@@ -589,6 +589,7 @@ func (spc *StudentPortalController) GetMyMentor(c *gin.Context) {
 		&mentor.MentorName,
 		&mentor.Dept,
 		&mentor.Email,
+		&mentor.Phone,
 		&mentor.Designation,
 		&mentor.Cabin,
 		&mentor.AcademicYear,

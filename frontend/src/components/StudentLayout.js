@@ -177,11 +177,11 @@ const StudentLayout = ({ children }) => {
       </aside>
 
       {/* Top White Bar */}
-      <header className="student-topbar">
-        <div className="d-flex align-items-center gap-2">
+      <header className="student-topbar gap-2">
+        <div className="d-flex align-items-center gap-2 min-w-0 flex-grow-1">
           <button
             type="button"
-            className="btn btn-light border btn-sm d-lg-none"
+            className="btn btn-light border btn-sm d-lg-none flex-shrink-0"
             onClick={() => setDrawerOpen((prev) => !prev)}
             aria-label="Toggle student menu"
           >
@@ -191,11 +191,11 @@ const StudentLayout = ({ children }) => {
               <line x1="3" y1="18" x2="21" y2="18" />
             </svg>
           </button>
-          <div className="lh-sm">
-            <div className="fw-bold text-dark" style={{ fontSize: '0.94rem' }}>
+          <div className="lh-sm min-w-0">
+            <div className="fw-bold text-dark text-truncate" style={{ fontSize: '0.92rem' }}>
               Mentor–Mentee Student Portal
             </div>
-            <div className="text-muted d-none d-sm-block" style={{ fontSize: '0.7rem' }}>
+            <div className="text-muted d-none d-sm-block text-truncate" style={{ fontSize: '0.7rem' }}>
               Bannari Amman Institute of Technology
             </div>
           </div>
@@ -203,7 +203,7 @@ const StudentLayout = ({ children }) => {
 
         <button
           type="button"
-          className="navbar-user-chip"
+          className="navbar-user-chip flex-shrink-0"
           onClick={() => setShowProfileModal(true)}
           title="View Student Info"
         >

@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { extractErrorMessage, studentAPI } from '../../services/api';
 import Loading from '../../components/Loading';
+import SearchInput from '../../components/SearchInput';
 import { renderStatusBadge } from '../../components/statusBadge';
 
 const StudentAchievements = () => {
@@ -30,9 +31,11 @@ const StudentAchievements = () => {
     if (!q) return items;
     return items.filter(
       (a) =>
-        a.title.toLowerCase().includes(q) ||
-        a.category.toLowerCase().includes(q) ||
-        (a.description && a.description.toLowerCase().includes(q))
+        (a.title || '').toLowerCase().includes(q) ||
+        (a.category || '').toLowerCase().includes(q) ||
+        (a.description || '').toLowerCase().includes(q) ||
+        (a.achievement_date || '').toLowerCase().includes(q) ||
+        (a.verification_status || '').toLowerCase().includes(q)
     );
   }, [items, search]);
 
@@ -41,15 +44,14 @@ const StudentAchievements = () => {
 
   return (
     <div className="erp-card p-3 p-md-4">
-      <div className="d-flex flex-column flex-md-row justify-content-between align-items-start align-items-md-center gap-2 border-bottom pb-3 mb-3">
+      <div className="d-flex flex-column flex-md-row justify-content-between align-items-stretch align-items-md-center gap-2 border-bottom pb-3 mb-3">
         <div>
           <span className="badge text-bg-secondary mb-1">READ-ONLY</span>
           <h4 className="fw-bold mb-0 text-dark">My Achievements</h4>
         </div>
-        <input
-          type="text"
-          className="form-control form-control-sm"
-          style={{ maxWidth: 240 }}
+        <SearchInput
+          size="sm"
+          className="bit-search-responsive"
           placeholder="Search achievements..."
           value={search}
           onChange={(e) => setSearch(e.target.value)}
@@ -58,7 +60,11 @@ const StudentAchievements = () => {
 
       {filtered.length === 0 ? (
         <div className="text-center py-5 bg-light rounded border">
-          <p className="text-muted mb-0">No achievements recorded yet.</p>
+          <p className="text-muted mb-0">
+            {items.length === 0
+              ? 'No achievements recorded yet.'
+              : 'No achievements matched your search.'}
+          </p>
         </div>
       ) : (
         <div className="table-responsive">

@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { extractErrorMessage, mentorAPI } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import Loading from '../components/Loading';
+import CenterNotification from '../components/CenterNotification';
 
 const MentorProfile = () => {
   const { setUser } = useAuth();
@@ -71,8 +72,8 @@ const MentorProfile = () => {
   return (
     <div className="row justify-content-center">
       <div className="col-lg-8">
-        <div className="erp-card p-4">
-          <div className="d-flex justify-content-between align-items-center border-bottom pb-3 mb-3">
+        <div className="erp-card p-3 p-md-4">
+          <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 border-bottom pb-3 mb-3">
             <div>
               <span
                 className="bit-pill mb-1"
@@ -92,8 +93,8 @@ const MentorProfile = () => {
             )}
           </div>
 
+          <CenterNotification message={success} onClose={() => setSuccess('')} />
           {error && <div className="alert alert-danger py-2 small">{error}</div>}
-          {success && <div className="alert alert-success py-2 small">{success}</div>}
 
           <form onSubmit={handleSubmit}>
             <div className="row g-3">

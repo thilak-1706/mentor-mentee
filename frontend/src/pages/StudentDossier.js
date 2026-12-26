@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router-dom';
 import { extractErrorMessage, mentorAPI, resolvePhotoUrl } from '../services/api';
 import StudentHeader from '../components/StudentHeader';
 import Sidebar, { DOSSIER_SECTIONS } from '../components/Sidebar';
+import CenterNotification from '../components/CenterNotification';
 import Loading from '../components/Loading';
 
 // All 18 student-level dossier sections (Modules 04 - 21)
@@ -196,8 +197,8 @@ const StudentDossier = () => {
         {/* Active Module Content */}
         <div className="col-lg-9">
           {activeSection === 'profile' ? (
-            <div className="erp-card p-4">
-              <div className="d-flex justify-content-between align-items-center border-bottom pb-3 mb-3">
+            <div className="erp-card p-3 p-md-4">
+              <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 border-bottom pb-3 mb-3">
                 <div>
                   <span
                     className="bit-pill mb-1"
@@ -208,7 +209,7 @@ const StudentDossier = () => {
                   <h4 className="fw-bold mb-0">Complete Student Profile</h4>
                 </div>
                 {student.register_no && (
-                  <div className="text-end">
+                  <div className="text-sm-end">
                     <div className="small text-muted">Register No</div>
                     <span className="bit-pill" style={{ backgroundColor: 'var(--bit-purple)', color: '#fff' }}>
                       {student.register_no}
@@ -280,7 +281,7 @@ const StudentDossier = () => {
                 </div>
               </div>
 
-              {photoMsg && <div className="alert alert-success py-2 small">{photoMsg}</div>}
+              <CenterNotification message={photoMsg} onClose={() => setPhotoMsg('')} />
               {photoErr && <div className="alert alert-danger py-2 small">{photoErr}</div>}
 
               <div className="row g-4">

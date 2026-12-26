@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"errors"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"mentor-mentee-backend/models"
@@ -128,10 +129,30 @@ func (ac *AdminController) ListMentors(c *gin.Context) {
 	utils.JSONSuccess(c, http.StatusOK, "Mentors fetched", mentors)
 }
 
-// ListStudents returns all active students and their currently assigned mentor (if any).
+// ListStudents returns active students and their currently assigned mentor (if any).
+// Supports scalable server-side filtering (?search=, ?dept=, ?batch=, ?section=, ?unassigned=true, ?limit=N).
 // GET /admin/students
 func (ac *AdminController) ListStudents(c *gin.Context) {
-	query := `
+	search := strings.TrimSpace(c.Query("search"))
+	dept := strings.TrimSpace(c.Query("dept"))
+	batch := strings.TrimSpace(c.Query("batch"))
+	section := strings.TrimSpace(c.Query("section"))
+	unassigned := strings.EqualFold(strings.TrimSpace(c.Query("unassigned")), "true") || strings.TrimSpace(c.Query("unassigned")) == "1"
+
+	limit := 0
+	if rawLimit := strings.TrimSpace(c.Query("limit")); rawLimit != "" {
+		if parsed, err := strconv.Atoi(rawLimit); err == nil && parsed > 0 {
+			if parsed > 200 {
+				parsed = 200
+			}
+			limit = parsed
+		}
+	}
+
+	var qb strings.Builder
+	args := make([]interface{}, 0)
+
+	qb.WriteString(`
 		SELECT
 			u.id,
 			u.name,
@@ -146,9 +167,36 @@ func (ac *AdminController) ListStudents(c *gin.Context) {
 		LEFT JOIN mentor_mentee_map m ON m.student_user_id = u.id AND m.status = 1
 		LEFT JOIN users mentor ON mentor.id = m.mentor_user_id AND mentor.status = 1
 		WHERE u.role = 'student' AND u.status = 1
-		ORDER BY u.register_no ASC, u.name ASC
-	`
-	rows, err := ac.DB.Query(query)
+	`)
+
+	if search != "" {
+		like := "%" + search + "%"
+		qb.WriteString(" AND (u.register_no LIKE ? OR u.name LIKE ? OR u.email LIKE ?)")
+		args = append(args, like, like, like)
+	}
+	if dept != "" && !strings.EqualFold(dept, "ALL") {
+		qb.WriteString(" AND u.dept = ?")
+		args = append(args, dept)
+	}
+	if batch != "" && !strings.EqualFold(batch, "ALL") {
+		qb.WriteString(" AND sp.batch = ?")
+		args = append(args, batch)
+	}
+	if section != "" && !strings.EqualFold(section, "ALL") {
+		qb.WriteString(" AND sp.section = ?")
+		args = append(args, section)
+	}
+	if unassigned {
+		qb.WriteString(" AND m.id IS NULL")
+	}
+
+	qb.WriteString(" ORDER BY u.register_no ASC, u.name ASC")
+	if limit > 0 {
+		qb.WriteString(" LIMIT ?")
+		args = append(args, limit)
+	}
+
+	rows, err := ac.DB.Query(qb.String(), args...)
 	if err != nil {
 		utils.JSONError(c, http.StatusInternalServerError, "Failed to fetch students")
 		return
@@ -175,6 +223,67 @@ func (ac *AdminController) ListStudents(c *gin.Context) {
 	}
 
 	utils.JSONSuccess(c, http.StatusOK, "Students fetched", students)
+}
+
+// GetStudentFilters returns lightweight cohort metadata (distinct depts, batches, sections, and unassigned count)
+// so large cohorts (e.g. 8,000+ students) do not need full client-side loading.
+// GET /admin/students/filters
+func (ac *AdminController) GetStudentFilters(c *gin.Context) {
+	var totalStudents, unassignedCount int
+	if err := ac.DB.QueryRow(`
+		SELECT
+			COUNT(*) AS total_students,
+			COALESCE(SUM(CASE WHEN m.id IS NULL THEN 1 ELSE 0 END), 0) AS unassigned_count
+		FROM users u
+		LEFT JOIN mentor_mentee_map m ON m.student_user_id = u.id AND m.status = 1
+		WHERE u.role = 'student' AND u.status = 1
+	`).Scan(&totalStudents, &unassignedCount); err != nil {
+		utils.JSONError(c, http.StatusInternalServerError, "Failed to count students")
+		return
+	}
+
+	collectDistinct := func(query string) ([]string, error) {
+		rows, err := ac.DB.Query(query)
+		if err != nil {
+			return nil, err
+		}
+		defer rows.Close()
+		out := make([]string, 0)
+		for rows.Next() {
+			var v string
+			if err := rows.Scan(&v); err == nil && strings.TrimSpace(v) != "" {
+				out = append(out, strings.TrimSpace(v))
+			}
+		}
+		if err := rows.Err(); err != nil {
+			return nil, err
+		}
+		return out, nil
+	}
+
+	depts, err := collectDistinct(`SELECT DISTINCT dept FROM users WHERE role = 'student' AND status = 1 AND dept <> '' ORDER BY dept ASC`)
+	if err != nil {
+		utils.JSONError(c, http.StatusInternalServerError, "Failed to fetch student departments")
+		return
+	}
+	batches, err := collectDistinct(`SELECT DISTINCT sp.batch FROM student_profiles sp INNER JOIN users u ON u.id = sp.user_id AND u.role = 'student' AND u.status = 1 WHERE sp.status = 1 AND sp.batch <> '' ORDER BY sp.batch DESC`)
+	if err != nil {
+		utils.JSONError(c, http.StatusInternalServerError, "Failed to fetch student batches")
+		return
+	}
+	sections, err := collectDistinct(`SELECT DISTINCT sp.section FROM student_profiles sp INNER JOIN users u ON u.id = sp.user_id AND u.role = 'student' AND u.status = 1 WHERE sp.status = 1 AND sp.section <> '' ORDER BY sp.section ASC`)
+	if err != nil {
+		utils.JSONError(c, http.StatusInternalServerError, "Failed to fetch student sections")
+		return
+	}
+
+	utils.JSONSuccess(c, http.StatusOK, "Student filters fetched", gin.H{
+		"total_students":   totalStudents,
+		"unassigned_count": unassignedCount,
+		"depts":            depts,
+		"batches":          batches,
+		"sections":         sections,
+	})
 }
 
 // CreateMapping assigns a student to a mentor.
@@ -246,6 +355,101 @@ func (ac *AdminController) CreateMapping(c *gin.Context) {
 		"mentor_user_id":  req.MentorUserID,
 		"student_user_id": req.StudentUserID,
 		"academic_year":   strings.TrimSpace(req.AcademicYear),
+	})
+}
+
+// BulkCreateMappings assigns multiple students to a mentor in a single transaction.
+// POST /admin/mentor-mentee/bulk
+func (ac *AdminController) BulkCreateMappings(c *gin.Context) {
+	var req models.BulkCreateMappingRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		utils.JSONError(c, http.StatusBadRequest, "mentor_user_id, student_user_ids, and academic_year are required")
+		return
+	}
+	year := strings.TrimSpace(req.AcademicYear)
+	if req.MentorUserID == 0 || year == "" || len(req.StudentUserIDs) == 0 {
+		utils.JSONError(c, http.StatusBadRequest, "Valid mentor_user_id, student_user_ids, and academic_year are required")
+		return
+	}
+
+	var mentorCheck int
+	if err := ac.DB.QueryRow(`SELECT 1 FROM users WHERE id = ? AND role = 'mentor' AND status = 1 LIMIT 1`, req.MentorUserID).Scan(&mentorCheck); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			utils.JSONError(c, http.StatusNotFound, "Mentor not found")
+			return
+		}
+		utils.JSONError(c, http.StatusInternalServerError, "Failed to verify mentor")
+		return
+	}
+
+	tx, err := ac.DB.Begin()
+	if err != nil {
+		utils.JSONError(c, http.StatusInternalServerError, "Failed to start batch mapping transaction")
+		return
+	}
+	defer func() {
+		if tx != nil {
+			_ = tx.Rollback()
+		}
+	}()
+
+	seen := make(map[uint64]bool, len(req.StudentUserIDs))
+	assignedCount := 0
+	skippedCount := 0
+
+	for _, sid := range req.StudentUserIDs {
+		if sid == 0 || seen[sid] {
+			continue
+		}
+		seen[sid] = true
+
+		var studentCheck int
+		if err := tx.QueryRow(`SELECT 1 FROM users WHERE id = ? AND role = 'student' AND status = 1 LIMIT 1`, sid).Scan(&studentCheck); err != nil {
+			if errors.Is(err, sql.ErrNoRows) {
+				skippedCount++
+				continue
+			}
+			utils.JSONError(c, http.StatusInternalServerError, "Failed to verify student during batch assignment")
+			return
+		}
+
+		var existingMentorID uint64
+		err := tx.QueryRow(`SELECT mentor_user_id FROM mentor_mentee_map WHERE student_user_id = ? AND status = 1 LIMIT 1`, sid).Scan(&existingMentorID)
+		if err == nil {
+			if existingMentorID == req.MentorUserID || !req.Reassign {
+				skippedCount++
+				continue
+			}
+			if _, updErr := tx.Exec(`UPDATE mentor_mentee_map SET status = 0 WHERE student_user_id = ? AND status = 1`, sid); updErr != nil {
+				utils.JSONError(c, http.StatusInternalServerError, "Failed to replace previous student mapping")
+				return
+			}
+		} else if !errors.Is(err, sql.ErrNoRows) {
+			utils.JSONError(c, http.StatusInternalServerError, "Failed to inspect existing student mapping")
+			return
+		}
+
+		if _, insErr := tx.Exec(
+			`INSERT INTO mentor_mentee_map (mentor_user_id, student_user_id, academic_year, status) VALUES (?, ?, ?, 1)`,
+			req.MentorUserID, sid, year,
+		); insErr != nil {
+			utils.JSONError(c, http.StatusInternalServerError, "Failed to save student mapping")
+			return
+		}
+		assignedCount++
+	}
+
+	if err := tx.Commit(); err != nil {
+		utils.JSONError(c, http.StatusInternalServerError, "Failed to commit batch mappings")
+		return
+	}
+	tx = nil
+
+	utils.JSONSuccess(c, http.StatusCreated, "Batch mentor-mentee assignment completed", gin.H{
+		"mentor_user_id": req.MentorUserID,
+		"academic_year":  year,
+		"assigned_count": assignedCount,
+		"skipped_count":  skippedCount,
 	})
 }
 

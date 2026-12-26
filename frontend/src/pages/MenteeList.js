@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { extractErrorMessage, mentorAPI, resolvePhotoUrl } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import Loading from '../components/Loading';
+import SearchInput from '../components/SearchInput';
 
 const MenteeList = () => {
   const { user } = useAuth();
@@ -81,9 +82,7 @@ const MenteeList = () => {
       {/* Live Search & Department Filter (no Search/Reset buttons) */}
       <div className="row g-2 mb-3">
         <div className="col-md-8">
-          <input
-            type="text"
-            className="form-control"
+          <SearchInput
             placeholder="Search by student name or register number..."
             value={search}
             onChange={(e) => {
@@ -238,7 +237,7 @@ const MenteeList = () => {
               <strong>{filteredMentees.length}</strong> entries
             </div>
 
-            <div className="d-flex align-items-center gap-1">
+            <div className="d-flex flex-wrap justify-content-center align-items-center gap-1">
               <button
                 type="button"
                 className="bit-pagination-btn"

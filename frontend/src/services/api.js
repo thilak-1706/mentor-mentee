@@ -78,10 +78,12 @@ export const adminAPI = {
   getDashboard: () => api.get('/admin/dashboard'),
   getMappings: () => api.get('/admin/mentor-mentee'),
   createMapping: (payload) => api.post('/admin/mentor-mentee', payload),
+  createBulkMapping: (payload) => api.post('/admin/mentor-mentee/bulk', payload),
   updateMapping: (id, payload) => api.put(`/admin/mentor-mentee/${id}`, payload),
   deleteMapping: (id) => api.delete(`/admin/mentor-mentee/${id}`),
   getMentors: () => api.get('/admin/mentors'),
-  getStudents: () => api.get('/admin/students'),
+  getStudents: (params) => api.get('/admin/students', { params }),
+  getStudentFilters: () => api.get('/admin/students/filters'),
 };
 
 // Generic Dossier Section endpoints (works across all 18 sections)

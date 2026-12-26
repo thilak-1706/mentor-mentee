@@ -78,10 +78,12 @@ func SetupRouter(db *sql.DB) *gin.Engine {
 		adminGroup.GET("/dashboard", adminController.GetDashboard)
 		adminGroup.GET("/mentor-mentee", adminController.ListMappings)
 		adminGroup.POST("/mentor-mentee", adminController.CreateMapping)
+		adminGroup.POST("/mentor-mentee/bulk", adminController.BulkCreateMappings)
 		adminGroup.PUT("/mentor-mentee/:id", adminController.UpdateMapping)
 		adminGroup.DELETE("/mentor-mentee/:id", adminController.DeleteMapping)
 		adminGroup.GET("/mentors", adminController.ListMentors)
 		adminGroup.GET("/students", adminController.ListStudents)
+		adminGroup.GET("/students/filters", adminController.GetStudentFilters)
 	}
 
 	// Read-only Student Portal routes.

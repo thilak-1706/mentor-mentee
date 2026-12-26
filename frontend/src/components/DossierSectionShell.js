@@ -2,6 +2,8 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { dossierAPI, extractErrorMessage } from '../services/api';
 import Loading from './Loading';
 import ConfirmModal from './ConfirmModal';
+import CenterNotification from './CenterNotification';
+import SearchInput from './SearchInput';
 
 /**
  * Reusable Dossier Section Component (Page 2 Clean Table + Pagination Format)
@@ -76,7 +78,6 @@ const DossierSectionShell = ({
 
   const showSuccessToast = (msg) => {
     setToast(msg);
-    setTimeout(() => setToast(''), 3500);
   };
 
   const openCreateModal = () => {
@@ -174,10 +175,9 @@ const DossierSectionShell = ({
         </div>
 
         <div className="d-flex flex-wrap align-items-center gap-2 flex-shrink-0 justify-content-md-end">
-          <input
-            type="text"
-            className="form-control form-control-sm flex-grow-1 flex-md-grow-0"
-            style={{ minWidth: 170, maxWidth: 230 }}
+          <SearchInput
+            size="sm"
+            className="bit-search-responsive"
             placeholder="Filter records..."
             value={searchTerm}
             onChange={(e) => {
@@ -193,12 +193,7 @@ const DossierSectionShell = ({
         </div>
       </div>
 
-      {toast && (
-        <div className="alert alert-success py-2 small d-flex justify-content-between align-items-center">
-          <span>{toast}</span>
-          <button type="button" className="btn-close btn-sm" onClick={() => setToast('')} />
-        </div>
-      )}
+      <CenterNotification message={toast} onClose={() => setToast('')} />
 
       {error && (
         <div className="alert alert-danger py-2 small d-flex justify-content-between align-items-center">
@@ -294,7 +289,7 @@ const DossierSectionShell = ({
               <strong>{filteredRecords.length}</strong> entries
             </div>
 
-            <div className="d-flex align-items-center gap-1">
+            <div className="d-flex flex-wrap justify-content-center align-items-center gap-1">
               <button
                 type="button"
                 className="bit-pagination-btn"

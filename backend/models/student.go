@@ -150,6 +150,7 @@ type StudentMentorPublicInfo struct {
 	MentorName   string `json:"mentor_name"`
 	Dept         string `json:"dept"`
 	Email        string `json:"email"`
+	Phone        string `json:"phone"`
 	Designation  string `json:"designation"`
 	Cabin        string `json:"cabin"`
 	AcademicYear string `json:"academic_year"`

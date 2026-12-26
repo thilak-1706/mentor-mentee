@@ -28,13 +28,16 @@ const BitLogo = ({ showFullText = false, compact = false, iconOnly = false, text
   }
 
   return (
-    <div className="d-inline-flex align-items-center gap-2">
+    <div className="d-inline-flex align-items-center gap-2 min-w-0">
       {!textOnly && imgElement}
-      <div className="lh-sm">
-        <div className="fw-bold text-dark" style={{ fontSize: '0.96rem', letterSpacing: '0.01em' }}>
+      <div className="lh-sm min-w-0">
+        <div
+          className="fw-bold text-dark text-truncate"
+          style={{ fontSize: compact ? '0.84rem' : '0.96rem', letterSpacing: '0.01em' }}
+        >
           MENTOR–MENTEE PORTAL
         </div>
-        <div className="text-muted" style={{ fontSize: '0.68rem' }}>
+        <div className="text-muted text-truncate" style={{ fontSize: '0.68rem' }}>
           Bannari Amman Institute of Technology
         </div>
       </div>

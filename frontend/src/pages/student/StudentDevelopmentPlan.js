@@ -29,7 +29,7 @@ const StudentDevelopmentPlan = () => {
 
   return (
     <div className="erp-card p-3 p-md-4">
-      <div className="border-bottom pb-3 mb-3 d-flex justify-content-between align-items-center">
+      <div className="border-bottom pb-3 mb-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
         <div>
           <span className="badge text-bg-secondary mb-1">READ-ONLY</span>
           <h4 className="fw-bold mb-0 text-dark">My Development Plan</h4>

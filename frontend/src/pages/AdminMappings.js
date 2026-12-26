@@ -3,19 +3,40 @@ import { Link } from 'react-router-dom';
 import { adminAPI, extractErrorMessage } from '../services/api';
 import Loading from '../components/Loading';
 import ConfirmModal from '../components/ConfirmModal';
+import CenterNotification from '../components/CenterNotification';
+import SearchInput from '../components/SearchInput';
+
+const STUDENT_QUERY_LIMIT = 30;
 
 const AdminMappings = () => {
   const [mappings, setMappings] = useState([]);
   const [mentors, setMentors] = useState([]);
-  const [students, setStudents] = useState([]);
+  const [cohortFilters, setCohortFilters] = useState({
+    total_students: 0,
+    unassigned_count: 0,
+    depts: [],
+    batches: [],
+    sections: [],
+  });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [toast, setToast] = useState('');
 
-  // Assign form state
+  // Step 1: Server-side cohort search & filter state (scales to 8,000+ students)
+  const [studentQuery, setStudentQuery] = useState('');
+  const [studentDeptFilter, setStudentDeptFilter] = useState('ALL');
+  const [studentBatchFilter, setStudentBatchFilter] = useState('ALL');
+  const [studentSectionFilter, setStudentSectionFilter] = useState('ALL');
+  const [unassignedOnly, setUnassignedOnly] = useState(true);
+  const [studentResults, setStudentResults] = useState([]);
+  const [studentsLoading, setStudentsLoading] = useState(false);
+  const [selectedStudents, setSelectedStudents] = useState([]);
+
+  // Step 2: Mentor selection & assignment state
+  const [mentorPickerSearch, setMentorPickerSearch] = useState('');
   const [mentorId, setMentorId] = useState('');
-  const [studentId, setStudentId] = useState('');
   const [academicYear, setAcademicYear] = useState('2025-2026');
+  const [allowReassign, setAllowReassign] = useState(true);
   const [assigning, setAssigning] = useState(false);
 
   // Confirm soft-delete mapping state
@@ -38,21 +59,22 @@ const AdminMappings = () => {
 
   const showToast = (msg) => {
     setToast(msg);
-    setTimeout(() => setToast(''), 4000);
   };
 
   const loadAll = useCallback(async () => {
     setLoading(true);
     setError('');
     try {
-      const [mapRes, mentorsRes, studentsRes] = await Promise.all([
+      const [mapRes, mentorsRes, filtersRes] = await Promise.all([
         adminAPI.getMappings(),
         adminAPI.getMentors(),
-        adminAPI.getStudents(),
+        adminAPI.getStudentFilters(),
       ]);
       setMappings(mapRes.data?.data || []);
       setMentors(mentorsRes.data?.data || []);
-      setStudents(studentsRes.data?.data || []);
+      if (filtersRes.data?.data) {
+        setCohortFilters(filtersRes.data.data);
+      }
     } catch (err) {
       setError(extractErrorMessage(err, 'Failed to load admin mapping data.'));
     } finally {
@@ -60,17 +82,55 @@ const AdminMappings = () => {
     }
   }, []);
 
+  const fetchMatchingStudents = useCallback(async () => {
+    setStudentsLoading(true);
+    try {
+      const res = await adminAPI.getStudents({
+        search: studentQuery.trim() || undefined,
+        dept: studentDeptFilter !== 'ALL' ? studentDeptFilter : undefined,
+        batch: studentBatchFilter !== 'ALL' ? studentBatchFilter : undefined,
+        section: studentSectionFilter !== 'ALL' ? studentSectionFilter : undefined,
+        unassigned: unassignedOnly ? 'true' : undefined,
+        limit: STUDENT_QUERY_LIMIT,
+      });
+      setStudentResults(res.data?.data || []);
+    } catch (err) {
+      setError(extractErrorMessage(err, 'Failed to search students.'));
+    } finally {
+      setStudentsLoading(false);
+    }
+  }, [studentQuery, studentDeptFilter, studentBatchFilter, studentSectionFilter, unassignedOnly]);
+
   useEffect(() => {
     loadAll();
   }, [loadAll]);
 
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      fetchMatchingStudents();
+    }, 220);
+    return () => clearTimeout(timer);
+  }, [fetchMatchingStudents]);
+
   // All hooks MUST stay above any early return
   const availableDepts = useMemo(() => {
     const set = new Set(['CSE', 'ECE', 'EEE', 'MECH', 'IT']);
+    (cohortFilters.depts || []).forEach((d) => d && set.add(d));
     mentors.forEach((m) => m.dept && set.add(m.dept));
     mappings.forEach((row) => row.student_dept && set.add(row.student_dept));
     return Array.from(set).sort();
-  }, [mentors, mappings]);
+  }, [cohortFilters.depts, mentors, mappings]);
+
+  const pickerMentors = useMemo(() => {
+    const q = mentorPickerSearch.trim().toLowerCase();
+    if (!q) return mentors;
+    return mentors.filter((m) =>
+      [m.name, m.dept, m.email].filter(Boolean).some((v) => String(v).toLowerCase().includes(q))
+    );
+  }, [mentors, mentorPickerSearch]);
+
+  const selectedIdSet = useMemo(() => new Set(selectedStudents.map((s) => s.id)), [selectedStudents]);
+  const hasMappedSelected = useMemo(() => selectedStudents.some((s) => Boolean(s.mentor_name)), [selectedStudents]);
 
   const filteredMentors = useMemo(() => {
     const q = mentorSearch.trim().toLowerCase();
@@ -103,27 +163,51 @@ const AdminMappings = () => {
   const mappingStartIdx = (safeMappingPage - 1) * mappingPageSize;
   const paginatedMappings = filteredMappings.slice(mappingStartIdx, mappingStartIdx + mappingPageSize);
 
+  const toggleStudentSelection = (student) => {
+    setSelectedStudents((prev) => {
+      if (prev.some((item) => item.id === student.id)) {
+        return prev.filter((item) => item.id !== student.id);
+      }
+      return [...prev, student];
+    });
+  };
+
+  const handleSelectAllVisible = () => {
+    setSelectedStudents((prev) => {
+      const byId = new Map(prev.map((s) => [s.id, s]));
+      studentResults.forEach((s) => byId.set(s.id, s));
+      return Array.from(byId.values());
+    });
+  };
+
   const handleAssign = async (e) => {
     e.preventDefault();
-    if (!mentorId || !studentId || !academicYear.trim()) {
-      setError('Please select a mentor, a student, and an academic year.');
+    if (!mentorId || selectedStudents.length === 0 || !academicYear.trim()) {
+      setError('Please select at least one student, choose a mentor, and enter an academic year.');
       return;
     }
     setAssigning(true);
     setError('');
 
     try {
-      await adminAPI.createMapping({
+      const res = await adminAPI.createBulkMapping({
         mentor_user_id: Number(mentorId),
-        student_user_id: Number(studentId),
+        student_user_ids: selectedStudents.map((s) => s.id),
         academic_year: academicYear.trim(),
+        reassign: hasMappedSelected && allowReassign,
       });
-      setMentorId('');
-      setStudentId('');
-      showToast('Student assigned to mentor successfully.');
-      await loadAll();
+      const assigned = res.data?.data?.assigned_count ?? selectedStudents.length;
+      const skipped = res.data?.data?.skipped_count ?? 0;
+
+      setSelectedStudents([]);
+      showToast(
+        skipped > 0
+          ? `Assigned ${assigned} student(s) (${skipped} skipped).`
+          : `Assigned ${assigned} student(s) to mentor successfully.`
+      );
+      await Promise.all([loadAll(), fetchMatchingStudents()]);
     } catch (err) {
-      setError(extractErrorMessage(err, 'Failed to create mapping.'));
+      setError(extractErrorMessage(err, 'Failed to assign selected students.'));
     } finally {
       setAssigning(false);
     }
@@ -136,7 +220,7 @@ const AdminMappings = () => {
       await adminAPI.deleteMapping(removeTarget.id);
       setRemoveTarget(null);
       showToast('Mapping soft-deleted successfully.');
-      await loadAll();
+      await Promise.all([loadAll(), fetchMatchingStudents()]);
     } catch (err) {
       setError(extractErrorMessage(err, 'Failed to remove mapping.'));
       setRemoveTarget(null);
@@ -147,74 +231,452 @@ const AdminMappings = () => {
 
   if (loading) return <Loading message="Loading Admin Mapping Console..." />;
 
-  const unassignedStudents = students.filter((s) => !s.mentor_name);
+  const selectedMentorObj = mentors.find((m) => String(m.user_id) === String(mentorId));
 
   return (
     <div className="d-flex flex-column gap-4">
-      {toast && <div className="alert alert-success py-2 small mb-0">{toast}</div>}
+      <CenterNotification message={toast} onClose={() => setToast('')} />
       {error && <div className="alert alert-danger py-2 small mb-0">{error}</div>}
 
-      {/* Assign Student to Mentor Form */}
-      <div className="erp-card p-4">
-        <div className="border-bottom pb-2 mb-3">
-          <span className="bit-pill mb-1" style={{ backgroundColor: 'var(--bit-purple)', color: '#fff' }}>
-            Admin
-          </span>
-          <h5 className="fw-bold mb-0">Assign Student to Mentor</h5>
+      {/* Scalable 2-Step Assigning Flow (Built for 8,000+ students) */}
+      <div className="erp-card p-3 p-md-4">
+        <div className="d-flex flex-column flex-md-row justify-content-between align-items-start align-items-md-center gap-2 border-bottom pb-3 mb-3">
+          <div>
+            <span className="bit-pill mb-1" style={{ backgroundColor: 'var(--bit-purple)', color: '#fff' }}>
+              Admin
+            </span>
+            <h5 className="fw-bold mb-1" style={{ fontSize: '1.2rem' }}>
+              Assign Students to Mentor
+            </h5>
+            <div className="text-muted" style={{ fontSize: '0.92rem' }}>
+              Step 1: Filter and pick one or multiple students &bull; Step 2: Select a mentor and confirm assignment
+            </div>
+          </div>
+
+          <div className="d-flex flex-wrap gap-2">
+            <span className="bit-pill" style={{ backgroundColor: '#fef3c7', color: '#92400e' }}>
+              {cohortFilters.unassigned_count} Unassigned
+            </span>
+            <span className="bit-pill bg-light text-dark border">
+              {cohortFilters.total_students} Total Students
+            </span>
+          </div>
         </div>
 
-        <form className="row g-3 align-items-end" onSubmit={handleAssign}>
-          <div className="col-md-4">
-            <label className="form-label fw-semibold">Mentor</label>
-            <select
-              className="form-select"
-              value={mentorId}
-              onChange={(e) => setMentorId(e.target.value)}
-              required
-            >
-              <option value="">Select Mentor...</option>
-              {mentors.map((m) => (
-                <option key={m.user_id} value={m.user_id}>
-                  {m.name} ({m.dept}) — {m.mentee_count} mentees
-                </option>
-              ))}
-            </select>
-          </div>
+        <form onSubmit={handleAssign}>
+          <div className="row g-4 align-items-start">
+            {/* Step 1: Server-side Search & Multi-select Student Picker */}
+            <div className="col-lg-7">
+              <div
+                className="p-3 p-md-4 rounded-3 border d-flex flex-column gap-3"
+                style={{ backgroundColor: '#f8fafc' }}
+              >
+                <div className="d-flex flex-wrap justify-content-between align-items-center gap-2">
+                  <div className="d-flex align-items-center gap-2">
+                    <span
+                      className="d-inline-flex align-items-center justify-content-center rounded-circle fw-bold text-white flex-shrink-0"
+                      style={{ width: 28, height: 28, fontSize: '0.85rem', backgroundColor: 'var(--bit-purple)' }}
+                    >
+                      1
+                    </span>
+                    <span className="fw-bold text-dark" style={{ fontSize: '1.05rem' }}>
+                      Find &amp; Pick Students
+                    </span>
+                  </div>
 
-          <div className="col-md-4">
-            <label className="form-label fw-semibold">
-              Student {unassignedStudents.length > 0 && `(${unassignedStudents.length} unassigned)`}
-            </label>
-            <select
-              className="form-select"
-              value={studentId}
-              onChange={(e) => setStudentId(e.target.value)}
-              required
-            >
-              <option value="">Select Student...</option>
-              {students.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.register_no} - {s.name} ({s.mentor_name ? `Mapped: ${s.mentor_name}` : 'Unassigned'})
-                </option>
-              ))}
-            </select>
-          </div>
+                  <div className="form-check form-switch mb-0">
+                    <input
+                      id="switchUnassignedOnly"
+                      type="checkbox"
+                      className="form-check-input"
+                      role="switch"
+                      checked={unassignedOnly}
+                      onChange={(e) => setUnassignedOnly(e.target.checked)}
+                    />
+                    <label
+                      className="form-check-label fw-semibold text-dark"
+                      htmlFor="switchUnassignedOnly"
+                      style={{ fontSize: '0.9rem' }}
+                    >
+                      Unassigned only
+                    </label>
+                  </div>
+                </div>
 
-          <div className="col-md-2">
-            <label className="form-label fw-semibold">Academic Year</label>
-            <input
-              type="text"
-              className="form-control"
-              value={academicYear}
-              onChange={(e) => setAcademicYear(e.target.value)}
-              required
-            />
-          </div>
+                {/* Cohort Filter Controls */}
+                <div className="row g-2">
+                  <div className="col-12 col-md-5">
+                    <SearchInput
+                      size="sm"
+                      placeholder="Reg. No, Name, or Email..."
+                      value={studentQuery}
+                      onChange={(e) => setStudentQuery(e.target.value)}
+                    />
+                  </div>
+                  <div className="col-12 col-sm-4 col-md-3">
+                    <select
+                      className="form-select bg-white"
+                      style={{ height: 40, fontSize: '0.92rem', borderRadius: '10px' }}
+                      value={studentDeptFilter}
+                      onChange={(e) => setStudentDeptFilter(e.target.value)}
+                    >
+                      <option value="ALL">All Depts</option>
+                      {availableDepts.map((d) => (
+                        <option key={d} value={d}>
+                          {d}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="col-6 col-sm-4 col-md-2">
+                    <select
+                      className="form-select bg-white"
+                      style={{ height: 40, fontSize: '0.92rem', borderRadius: '10px' }}
+                      value={studentBatchFilter}
+                      onChange={(e) => setStudentBatchFilter(e.target.value)}
+                    >
+                      <option value="ALL">Batch</option>
+                      {(cohortFilters.batches || []).map((b) => (
+                        <option key={b} value={b}>
+                          {b}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="col-6 col-sm-4 col-md-2">
+                    <select
+                      className="form-select bg-white"
+                      style={{ height: 40, fontSize: '0.92rem', borderRadius: '10px' }}
+                      value={studentSectionFilter}
+                      onChange={(e) => setStudentSectionFilter(e.target.value)}
+                    >
+                      <option value="ALL">Sec</option>
+                      {(cohortFilters.sections || []).map((sec) => (
+                        <option key={sec} value={sec}>
+                          Sec {sec}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
 
-          <div className="col-md-2">
-            <button type="submit" className="btn btn-bit-purple w-100" disabled={assigning}>
-              {assigning ? 'Assigning...' : 'Assign'}
-            </button>
+                {/* Quick Batch Selection Bar */}
+                <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 px-1" style={{ fontSize: '0.88rem' }}>
+                  <span className="text-muted">
+                    {studentsLoading
+                      ? 'Searching students...'
+                      : `Showing ${studentResults.length} matching (max ${STUDENT_QUERY_LIMIT} per search)`}
+                  </span>
+                  <div className="d-flex align-items-center gap-3">
+                    <button
+                      type="button"
+                      className="btn btn-link p-0 text-decoration-none fw-semibold"
+                      style={{ color: 'var(--bit-purple)', fontSize: '0.88rem' }}
+                      onClick={handleSelectAllVisible}
+                      disabled={studentResults.length === 0}
+                    >
+                      Select Visible ({studentResults.length})
+                    </button>
+                    {selectedStudents.length > 0 && (
+                      <button
+                        type="button"
+                        className="btn btn-link p-0 text-decoration-none text-danger fw-semibold"
+                        style={{ fontSize: '0.88rem' }}
+                        onClick={() => setSelectedStudents([])}
+                      >
+                        Clear ({selectedStudents.length})
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                {/* Student Checklist (Card-style rows, no empty filler box) */}
+                {studentsLoading ? (
+                  <div className="p-4 text-center bg-white border rounded-3 text-muted" style={{ fontSize: '0.94rem' }}>
+                    Searching students...
+                  </div>
+                ) : studentResults.length === 0 ? (
+                  <div className="p-4 text-center bg-white border rounded-3 text-muted" style={{ fontSize: '0.94rem' }}>
+                    No students match the selected filters.
+                    {unassignedOnly ? ' Try turning off "Unassigned only" or clearing filters.' : ''}
+                  </div>
+                ) : (
+                  <div
+                    className="d-flex flex-column gap-2 pe-1"
+                    style={{ maxHeight: 280, overflowY: 'auto' }}
+                  >
+                    {studentResults.map((s) => {
+                      const checked = selectedIdSet.has(s.id);
+                      return (
+                        <label
+                          key={s.id}
+                          className="d-flex flex-column flex-sm-row justify-content-between align-items-start align-items-sm-center gap-2 px-3 py-2 rounded-3 border bg-white"
+                          style={{
+                            cursor: 'pointer',
+                            backgroundColor: checked ? '#f4f0ff' : '#ffffff',
+                            borderColor: checked ? 'var(--bit-purple)' : '#e2e8f0',
+                            boxShadow: checked ? '0 0 0 1px rgba(116, 71, 245, 0.2)' : 'none',
+                            transition: 'all 0.15s ease',
+                          }}
+                        >
+                          <div className="d-flex align-items-center gap-3 min-w-0 w-100">
+                            <input
+                              type="checkbox"
+                              className="form-check-input mt-0 flex-shrink-0"
+                              style={{ width: '1.1rem', height: '1.1rem' }}
+                              checked={checked}
+                              onChange={() => toggleStudentSelection(s)}
+                            />
+                            <div className="min-w-0 flex-grow-1">
+                              <div className="d-flex flex-wrap align-items-center gap-2">
+                                <span className="fw-bold" style={{ color: 'var(--bit-purple)', fontSize: '0.95rem' }}>
+                                  {s.register_no}
+                                </span>
+                                <span className="fw-semibold text-dark text-truncate" style={{ fontSize: '0.98rem' }}>
+                                  {s.name}
+                                </span>
+                              </div>
+                              <div className="text-muted mt-1" style={{ fontSize: '0.84rem' }}>
+                                {s.dept}
+                                {s.batch ? ` • ${s.batch}` : ''}
+                                {s.section ? ` • Sec ${s.section}` : ''}
+                              </div>
+                            </div>
+                          </div>
+
+                          {s.mentor_name ? (
+                            <span
+                              className="bit-pill flex-shrink-0"
+                              style={{ backgroundColor: '#f1f5f9', color: '#475569', fontSize: '0.82rem' }}
+                            >
+                              {s.mentor_name}
+                            </span>
+                          ) : (
+                            <span
+                              className="bit-pill flex-shrink-0"
+                              style={{ backgroundColor: '#dcfce7', color: '#166534', fontSize: '0.82rem' }}
+                            >
+                              Unassigned
+                            </span>
+                          )}
+                        </label>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* Step 2: Selected Summary, Mentor Picker & Submit */}
+            <div className="col-lg-5">
+              <div
+                className="p-3 p-md-4 rounded-3 border d-flex flex-column gap-3"
+                style={{ backgroundColor: '#f8fafc' }}
+              >
+                <div className="d-flex align-items-center gap-2">
+                  <span
+                    className="d-inline-flex align-items-center justify-content-center rounded-circle fw-bold text-white flex-shrink-0"
+                    style={{ width: 28, height: 28, fontSize: '0.85rem', backgroundColor: 'var(--bit-purple)' }}
+                  >
+                    2
+                  </span>
+                  <span className="fw-bold text-dark" style={{ fontSize: '1.05rem' }}>
+                    Choose Mentor &amp; Assign
+                  </span>
+                </div>
+
+                {/* Selected Students Summary Box */}
+                <div className="p-3 rounded-3 bg-white border">
+                  <div className="fw-semibold text-dark mb-1" style={{ fontSize: '0.9rem' }}>
+                    Selected Students ({selectedStudents.length})
+                  </div>
+                  {selectedStudents.length === 0 ? (
+                    <div className="text-muted" style={{ fontSize: '0.88rem' }}>
+                      Tick one or more students on the left to queue them.
+                    </div>
+                  ) : (
+                    <div className="d-flex flex-wrap gap-2 mt-2" style={{ maxHeight: 110, overflowY: 'auto' }}>
+                      {selectedStudents.map((s) => (
+                        <span
+                          key={s.id}
+                          className="bit-pill d-inline-flex align-items-center gap-1"
+                          style={{
+                            backgroundColor: 'var(--bit-purple-soft)',
+                            color: 'var(--bit-purple)',
+                            fontSize: '0.84rem',
+                            maxWidth: '100%',
+                          }}
+                        >
+                          <span className="text-truncate">
+                            {s.register_no} · {s.name}
+                          </span>
+                          <button
+                            type="button"
+                            className="btn-close"
+                            style={{ fontSize: '0.52rem' }}
+                            aria-label={`Remove ${s.name}`}
+                            onClick={() => toggleStudentSelection(s)}
+                          />
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                {/* Searchable Mentor Picker (no dropdown) */}
+                <div className="d-flex flex-column gap-2">
+                  <div className="d-flex justify-content-between align-items-center">
+                    <label className="form-label fw-semibold mb-0" style={{ fontSize: '0.92rem' }}>
+                      Target Faculty Mentor
+                    </label>
+                    {selectedMentorObj && (
+                      <button
+                        type="button"
+                        className="btn btn-link p-0 text-decoration-none fw-semibold"
+                        style={{ color: 'var(--bit-purple)', fontSize: '0.84rem' }}
+                        onClick={() => {
+                          setMentorId('');
+                          setMentorPickerSearch('');
+                        }}
+                      >
+                        Change Mentor
+                      </button>
+                    )}
+                  </div>
+
+                  {selectedMentorObj ? (
+                    <div
+                      className="p-3 rounded-3 border bg-white d-flex justify-content-between align-items-center gap-2"
+                      style={{
+                        borderColor: 'var(--bit-purple)',
+                        backgroundColor: '#f4f0ff',
+                        boxShadow: '0 0 0 1px rgba(116, 71, 245, 0.2)',
+                      }}
+                    >
+                      <div className="min-w-0">
+                        <div className="fw-bold text-dark text-truncate" style={{ fontSize: '0.96rem' }}>
+                          {selectedMentorObj.name}
+                        </div>
+                        <div className="text-muted" style={{ fontSize: '0.84rem' }}>
+                          {selectedMentorObj.dept} &bull; Currently mentoring{' '}
+                          <strong>{selectedMentorObj.mentee_count}</strong> student(s)
+                        </div>
+                      </div>
+                      <span
+                        className="bit-pill flex-shrink-0"
+                        style={{ backgroundColor: 'var(--bit-purple)', color: '#fff', fontSize: '0.8rem' }}
+                      >
+                        Selected
+                      </span>
+                    </div>
+                  ) : (
+                    <>
+                      <SearchInput
+                        size="sm"
+                        placeholder="Search mentor by name, dept, or email..."
+                        value={mentorPickerSearch}
+                        onChange={(e) => setMentorPickerSearch(e.target.value)}
+                      />
+
+                      <div
+                        className="d-flex flex-column gap-2 pe-1"
+                        style={{ maxHeight: 195, overflowY: 'auto' }}
+                      >
+                        {pickerMentors.length === 0 ? (
+                          <div className="p-3 text-center bg-white border rounded-3 text-muted" style={{ fontSize: '0.88rem' }}>
+                            No mentors match &ldquo;{mentorPickerSearch.trim()}&rdquo;.
+                          </div>
+                        ) : (
+                          pickerMentors.map((m) => (
+                            <button
+                              key={m.user_id}
+                              type="button"
+                              className="w-100 text-start px-3 py-2 rounded-3 border bg-white d-flex justify-content-between align-items-center gap-2"
+                              style={{ cursor: 'pointer', transition: 'all 0.15s ease' }}
+                              onClick={() => {
+                                setMentorId(String(m.user_id));
+                                setMentorPickerSearch('');
+                              }}
+                            >
+                              <div className="min-w-0 flex-grow-1">
+                                <div className="fw-semibold text-dark text-truncate" style={{ fontSize: '0.94rem' }}>
+                                  {m.name}
+                                </div>
+                                <div className="text-muted text-truncate" style={{ fontSize: '0.82rem' }}>
+                                  {m.dept}
+                                  {m.designation ? ` • ${m.designation}` : ''}
+                                </div>
+                              </div>
+                              <span
+                                className="bit-pill flex-shrink-0"
+                                style={{ backgroundColor: 'var(--bit-purple-soft)', color: 'var(--bit-purple)', fontSize: '0.8rem' }}
+                              >
+                                {m.mentee_count} mentees
+                              </span>
+                            </button>
+                          ))
+                        )}
+                      </div>
+                    </>
+                  )}
+                </div>
+
+                {/* Academic Year */}
+                <div>
+                  <label className="form-label fw-semibold mb-1" style={{ fontSize: '0.92rem' }}>
+                    Academic Year
+                  </label>
+                  <input
+                    type="text"
+                    className="form-control bg-white"
+                    style={{ height: 40, fontSize: '0.94rem', borderRadius: '10px' }}
+                    value={academicYear}
+                    onChange={(e) => setAcademicYear(e.target.value)}
+                    required
+                  />
+                </div>
+
+                {hasMappedSelected && (
+                  <div className="form-check mb-0">
+                    <input
+                      id="chkReassignMapped"
+                      type="checkbox"
+                      className="form-check-input"
+                      checked={allowReassign}
+                      onChange={(e) => setAllowReassign(e.target.checked)}
+                    />
+                    <label
+                      className="form-check-label text-warning-emphasis fw-semibold"
+                      htmlFor="chkReassignMapped"
+                      style={{ fontSize: '0.88rem' }}
+                    >
+                      Transfer already-assigned students to this mentor
+                    </label>
+                  </div>
+                )}
+
+                <button
+                  type="submit"
+                  className="btn w-100 fw-semibold py-2 mt-1"
+                  style={{
+                    borderRadius: '10px',
+                    height: 44,
+                    fontSize: '0.96rem',
+                    backgroundColor:
+                      assigning || selectedStudents.length === 0 || !mentorId ? '#d8cffc' : 'var(--bit-purple)',
+                    color: assigning || selectedStudents.length === 0 || !mentorId ? '#4c1d95' : '#ffffff',
+                    border: 'none',
+                  }}
+                  disabled={assigning || selectedStudents.length === 0 || !mentorId}
+                >
+                  {assigning
+                    ? 'Assigning...'
+                    : selectedStudents.length > 0
+                    ? `Assign ${selectedStudents.length} Student${selectedStudents.length > 1 ? 's' : ''} to Mentor`
+                    : 'Select Students & Mentor to Assign'}
+                </button>
+              </div>
+            </div>
           </div>
         </form>
       </div>
@@ -225,10 +687,9 @@ const AdminMappings = () => {
           <h5 className="fw-bold mb-0">
             Faculty Mentors Overview ({mentorSearch.trim() ? `${filteredMentors.length} of ${mentors.length}` : mentors.length})
           </h5>
-          <input
-            type="search"
-            className="form-control form-control-sm flex-grow-1 flex-md-grow-0"
-            style={{ minWidth: 220, maxWidth: 300 }}
+          <SearchInput
+            size="sm"
+            className="bit-search-responsive"
             placeholder="Search mentor, dept, email..."
             value={mentorSearch}
             onChange={(e) => {
@@ -291,47 +752,46 @@ const AdminMappings = () => {
               </table>
             </div>
 
-            {filteredMentors.length > 10 && (
-              <div className="d-flex flex-column flex-sm-row justify-content-between align-items-center gap-2 mt-2 small text-muted">
-                <div>
-                  Showing {mentorStartIdx + 1}–{Math.min(mentorStartIdx + mentorPageSize, filteredMentors.length)} of {filteredMentors.length} mentors
-                </div>
-                <div className="d-flex align-items-center gap-2">
-                  <select
-                    className="form-select form-select-sm"
-                    style={{ width: 80 }}
-                    value={mentorPageSize}
-                    onChange={(e) => {
-                      setMentorPageSize(Number(e.target.value));
-                      setMentorPage(1);
-                    }}
-                  >
-                    <option value={10}>10</option>
-                    <option value={25}>25</option>
-                    <option value={50}>50</option>
-                  </select>
-                  <button
-                    type="button"
-                    className="btn btn-outline-secondary btn-sm"
-                    disabled={safeMentorPage <= 1}
-                    onClick={() => setMentorPage((p) => Math.max(1, p - 1))}
-                  >
-                    Prev
-                  </button>
-                  <span>
-                    {safeMentorPage} / {mentorTotalPages}
-                  </span>
-                  <button
-                    type="button"
-                    className="btn btn-outline-secondary btn-sm"
-                    disabled={safeMentorPage >= mentorTotalPages}
-                    onClick={() => setMentorPage((p) => Math.min(mentorTotalPages, p + 1))}
-                  >
-                    Next
-                  </button>
-                </div>
+            <div className="d-flex flex-column flex-sm-row justify-content-between align-items-center gap-2 mt-3 small text-muted">
+              <div>
+                Showing {mentorStartIdx + 1}–{Math.min(mentorStartIdx + mentorPageSize, filteredMentors.length)} of {filteredMentors.length} mentors
               </div>
-            )}
+              <div className="d-flex align-items-center gap-2">
+                <select
+                  className="form-select form-select-sm"
+                  style={{ width: 80 }}
+                  value={mentorPageSize}
+                  onChange={(e) => {
+                    setMentorPageSize(Number(e.target.value));
+                    setMentorPage(1);
+                  }}
+                >
+                  <option value={5}>5</option>
+                  <option value={10}>10</option>
+                  <option value={25}>25</option>
+                  <option value={50}>50</option>
+                </select>
+                <button
+                  type="button"
+                  className="btn btn-outline-secondary btn-sm"
+                  disabled={safeMentorPage <= 1}
+                  onClick={() => setMentorPage((p) => Math.max(1, p - 1))}
+                >
+                  Prev
+                </button>
+                <span>
+                  {safeMentorPage} / {mentorTotalPages}
+                </span>
+                <button
+                  type="button"
+                  className="btn btn-outline-secondary btn-sm"
+                  disabled={safeMentorPage >= mentorTotalPages}
+                  onClick={() => setMentorPage((p) => Math.min(mentorTotalPages, p + 1))}
+                >
+                  Next
+                </button>
+              </div>
+            </div>
           </>
         )}
       </div>
@@ -346,10 +806,10 @@ const AdminMappings = () => {
               : mappings.length}
             )
           </h5>
-          <div className="d-flex flex-wrap align-items-center gap-2">
+          <div className="d-flex flex-column flex-md-row align-items-stretch align-items-md-center gap-2">
             <select
-              className="form-select form-select-sm"
-              style={{ width: 150 }}
+              className="form-select form-select-sm flex-shrink-0"
+              style={{ minWidth: 155 }}
               value={mappingDeptFilter}
               onChange={(e) => {
                 setMappingDeptFilter(e.target.value);
@@ -363,10 +823,9 @@ const AdminMappings = () => {
                 </option>
               ))}
             </select>
-            <input
-              type="search"
-              className="form-control form-control-sm"
-              style={{ minWidth: 230, maxWidth: 320 }}
+            <SearchInput
+              size="sm"
+              className="bit-search-responsive"
               placeholder="Search reg no, student, mentor, dept..."
               value={mappingSearch}
               onChange={(e) => {
@@ -452,6 +911,7 @@ const AdminMappings = () => {
                     setMappingPage(1);
                   }}
                 >
+                  <option value={5}>5</option>
                   <option value={10}>10</option>
                   <option value={25}>25</option>
                   <option value={50}>50</option>
@@ -538,9 +998,8 @@ const AdminMappings = () => {
                   return (
                     <>
                       <div className="mb-2">
-                        <input
-                          type="search"
-                          className="form-control form-control-sm"
+                        <SearchInput
+                          size="sm"
                           placeholder="Search assigned mentees by Reg. No or Name..."
                           value={modalSearch}
                           onChange={(e) => setModalSearch(e.target.value)}

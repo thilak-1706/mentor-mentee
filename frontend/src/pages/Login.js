@@ -225,13 +225,13 @@ const Login = () => {
               <button
                 key={acc.email}
                 type="button"
-                className="btn btn-sm btn-white bg-white border text-start d-flex justify-content-between align-items-center py-1 px-2"
+                className="btn btn-sm btn-white bg-white border text-start d-flex flex-column flex-sm-row justify-content-between align-items-start align-items-sm-center gap-1 py-2 px-2"
                 onClick={() => fillDemo(acc)}
               >
                 <span className="fw-semibold text-dark" style={{ fontSize: '0.76rem' }}>
                   {acc.role}
                 </span>
-                <span className="text-muted" style={{ fontSize: '0.73rem' }}>
+                <span className="text-muted text-break" style={{ fontSize: '0.73rem' }}>
                   {acc.email}
                 </span>
               </button>
